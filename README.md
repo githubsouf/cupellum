@@ -173,3 +173,5 @@ gets wrong.
 ## License
 
 [MIT](LICENSE)
+
+Part of Project Hephaestus, with [FORGE](https://github.com/githubsouf/forge), [Cupellum](https://github.com/githubsouf/cupellum), [SouL Flame](https://github.com/githubsouf/SouL-Flame-CLM) and [pyrite](https://github.com/githubsouf/pyrite).
