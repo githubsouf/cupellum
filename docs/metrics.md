@@ -41,10 +41,19 @@ The judge engine is `CUPELLUM_JUDGE_MODEL` (default `claude-haiku-5-5`) or
 |---|---|---|
 | `claude` / `anthropic` | DeepEval `AnthropicModel` | `ANTHROPIC_API_KEY` |
 | `mistral` | DeepEval `LocalModel` against `https://api.mistral.ai/v1` | `MISTRAL_API_KEY` |
+| `jev` / `typesafe/` | Jev via OpenRouter System One (`evaluation/jev_judge.py`) | `OPENROUTER_API_KEY` |
 | anything else | treated as an OpenAI model name | `OPENAI_API_KEY` |
 
 Mistral has no dedicated DeepEval backend, but its API speaks the OpenAI
 protocol, so `LocalModel` with a `base_url` is the supported route.
+
+**Jev** (TypeSafe) is a decision model, not a chat model: it answers typed
+questions with probabilities and writes no text. Each check becomes one yes/no
+question and the score is Jev's P(yes), so it does not need DeepEval installed.
+It is far cheaper and faster than an LLM judge but gives no rationale and is
+weaker on open-ended quality. Best used as a cheap first pass, or as a second
+opinion next to a generative judge. `--judge-model jev` means
+`typesafe/jev-1.13`; `jev-latest` floats to the newest version.
 
 **Cross-judging is the point.** Judging a model with its own family is
 convenient and not neutral. Running the same benchmark judged by Claude and

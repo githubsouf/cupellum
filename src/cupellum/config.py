@@ -26,6 +26,7 @@ class Settings:
     mistral_model: str = os.getenv("MISTRAL_MODEL", "mistral-small-latest")
     anthropic_api_key: str | None = os.getenv("ANTHROPIC_API_KEY") or None
     anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-haiku-5-5")
+    openrouter_api_key: str | None = os.getenv("OPENROUTER_API_KEY") or None  # Jev judge
     judge_model: str = env("JUDGE_MODEL", "claude-haiku-5-5")
     db_path: Path = ROOT / env("DB", "results/cupellum.db")
     max_calls_per_run: int = int(env("MAX_CALLS_PER_RUN", "200"))

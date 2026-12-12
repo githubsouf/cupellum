@@ -83,7 +83,9 @@ cupellum run --model claude:claude-haiku-5-5 --judge --judge-model claude-haiku-
 ```
 
 The judge runs on Claude by default (`CUPELLUM_JUDGE_MODEL`), so no OpenAI key is needed.
-`--judge-model mistral-small-latest` routes it to Mistral instead. Judging a model with its
+`--judge-model mistral-small-latest` routes it to Mistral instead, and `--judge-model jev`
+uses TypeSafe's Jev decision model via OpenRouter (cheap and fast, probability only, no
+rationale; needs `OPENROUTER_API_KEY`). Judging a model with its
 own family is convenient but not neutral — cross-judging and comparing the disagreements is
 the honest way to see how much of a score is the model and how much is the judge.
 

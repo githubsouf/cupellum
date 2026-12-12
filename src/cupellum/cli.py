@@ -43,11 +43,18 @@ def cmd_run(args) -> int:
 
     judge = None
     if args.judge:
-        from .evaluation.deepeval_metrics import DeepEvalJudge
+        from .evaluation.jev_judge import JevJudge, is_jev_model
 
-        # None -> DeepEvalJudge falls back to settings.judge_model (a Claude model),
-        # so --judge never silently requires an OpenAI key
-        judge = DeepEvalJudge(model=args.judge_model)
+        judge_name = args.judge_model or settings.judge_model
+        if is_jev_model(judge_name):
+            # Jev is a decision model, not a chat model: it gets its own judge
+            judge = JevJudge(model=judge_name)
+        else:
+            from .evaluation.deepeval_metrics import DeepEvalJudge
+
+            # None -> DeepEvalJudge falls back to settings.judge_model (a Claude model),
+            # so --judge never silently requires an OpenAI key
+            judge = DeepEvalJudge(model=args.judge_model)
 
     print(f"\nmodel    : {model.id}")
     print(f"benchmark: {benchmark.version}  ({len(benchmark)} cases)")
