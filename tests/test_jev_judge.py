@@ -84,3 +84,29 @@ def test_http_failure_is_data_not_a_crash(monkeypatch):
     monkeypatch.setattr(mod.httpx, "post", lambda *a, **k: _Resp({}, status=402))
     r = JevJudge("jev", api_key="k")("correctness", "Paris.", _case(), {})
     assert not r.passed and r.detail.startswith("judge error")
+
+
+def test_open_jpt_names_are_recognised():
+    assert is_jev_model("jpt-4b") and is_jev_model("kirp/jpt-0.8b")
+
+
+def test_local_server_needs_no_key_and_gets_the_request(monkeypatch, sent):
+    monkeypatch.setattr(mod.settings, "openrouter_api_key", None, raising=False)
+    monkeypatch.setattr(mod.settings, "jev_url", "http://127.0.0.1:8080/v1/systemone", raising=False)
+    r = JevJudge(model="kirp/jpt-0.8b")("correctness", "Paris", _case(), {})
+    assert r.passed and sent[0]["url"].startswith("http://127.0.0.1:8080")
+    assert sent[0]["headers"] == {} and sent[0]["json"]["model"] == "kirp/jpt-0.8b"
+
+
+def test_remote_url_without_key_still_fails(monkeypatch):
+    monkeypatch.setattr(mod.settings, "openrouter_api_key", None, raising=False)
+    monkeypatch.setattr(mod.settings, "jev_url", "https://example.com/v1/systemone", raising=False)
+    with pytest.raises(RuntimeError):
+        JevJudge()
+
+
+def test_key_is_never_sent_to_a_custom_server(monkeypatch, sent):
+    monkeypatch.setattr(mod.settings, "openrouter_api_key", "sk-or-secret", raising=False)
+    monkeypatch.setattr(mod.settings, "jev_url", "http://127.0.0.1:8080/v1/systemone", raising=False)
+    JevJudge(model="kirp/jpt-0.8b")("correctness", "Paris", _case(), {})
+    assert sent[0]["headers"] == {}

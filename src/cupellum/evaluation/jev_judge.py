@@ -6,6 +6,11 @@ DeepEval's chat backends the way Claude or Mistral are. Instead each
 `deepeval:<metric>` check is phrased as one yes/no ("noul") question, and the
 score is Jev's P(yes).
 
+Offline: any server that speaks the same API works. llm2jev (MIT) serves open
+decision models such as JPT (kirp/jpt-0.8b, kirp/jpt-4b, Qwen3.5 fine-tunes)
+on your own machine; set CUPELLUM_JEV_URL=http://127.0.0.1:8080/v1/systemone
+and no API key is needed.
+
 What that buys: about two orders of magnitude cheaper and faster than an LLM
 judge, with calibrated probabilities. What it costs: no rationale, and on
 open-ended quality questions an LLM judge tracks humans better. Use it as a
@@ -64,7 +69,13 @@ QUESTIONS = {
 
 
 def is_jev_model(name: str | None) -> bool:
-    return bool(name) and name.lower().startswith(("jev", "typesafe/", "~typesafe/"))
+    return bool(name) and name.lower().startswith(
+        ("jev", "typesafe/", "~typesafe/", "jpt", "kirp/jpt"))
+
+
+def _is_local(url: str) -> bool:
+    host = httpx.URL(url).host
+    return host in ("127.0.0.1", "localhost", "::1")
 
 
 class JevJudge:
@@ -73,10 +84,12 @@ class JevJudge:
     def __init__(self, model: str | None = None, threshold: float = 0.7,
                  api_key: str | None = None):
         # key check first, so the error is useful before any network call
+        self.url = settings.jev_url
         self.api_key = api_key or settings.openrouter_api_key
-        if not self.api_key:
+        if not self.api_key and not _is_local(self.url):
             raise RuntimeError(
-                "the Jev judge needs OPENROUTER_API_KEY in .env (Jev is served via OpenRouter)"
+                "the Jev judge needs OPENROUTER_API_KEY in .env (Jev is served via OpenRouter), "
+                "or CUPELLUM_JEV_URL pointing at a local llm2jev server"
             )
         self.model = ALIASES.get(model or "jev", model)
         self.threshold = threshold
@@ -106,9 +119,11 @@ class JevJudge:
         }
         try:
             resp = httpx.post(
-                SYSTEMONE_URL,
+                self.url,
                 json=payload,
-                headers={"Authorization": f"Bearer {self.api_key}"},
+                # the OpenRouter key goes to OpenRouter only, never to a custom server
+                headers=({"Authorization": f"Bearer {self.api_key}"}
+                         if self.api_key and httpx.URL(self.url).host == "openrouter.ai" else {}),
                 timeout=settings.request_timeout_s,
             )
             resp.raise_for_status()
