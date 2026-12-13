@@ -13,7 +13,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # 2: runs.run_group (repeated runs)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS runs (
     avg_latency_ms   REAL NOT NULL,
     judge            TEXT,
     git_commit       TEXT,
-    notes            TEXT
+    notes            TEXT,
+    run_group        TEXT
 );
 CREATE TABLE IF NOT EXISTS results (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,11 +64,18 @@ class Database:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
+        self._migrate()
         self.conn.execute(
-            "INSERT OR IGNORE INTO meta(key, value) VALUES ('schema_version', ?)",
+            "INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?)",
             (str(SCHEMA_VERSION),),
         )
         self.conn.commit()
+
+    def _migrate(self) -> None:
+        """Bring a database written by an older Cupellum up to SCHEMA_VERSION, in place."""
+        cols = {row["name"] for row in self.conn.execute("PRAGMA table_info(runs)")}
+        if "run_group" not in cols:  # v1 -> v2
+            self.conn.execute("ALTER TABLE runs ADD COLUMN run_group TEXT")
 
     def close(self):
         self.conn.close()
@@ -80,13 +88,14 @@ class Database:
 
     # --- writing ----------------------------------------------------------
     def save_run(self, summary, judge: str | None = None, git_commit: str | None = None,
-                 notes: str | None = None) -> int:
+                 notes: str | None = None, run_group: str | None = None) -> int:
         cur = self.conn.execute(
             """INSERT INTO runs (started_at, finished_at, model, dataset_version, n_cases,
-                                 pass_rate, avg_latency_ms, judge, git_commit, notes)
-               VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                                 pass_rate, avg_latency_ms, judge, git_commit, notes, run_group)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
             (summary.started_at, summary.finished_at, summary.model, summary.dataset_version,
-             summary.n, summary.pass_rate, summary.avg_latency_ms, judge, git_commit, notes),
+             summary.n, summary.pass_rate, summary.avg_latency_ms, judge, git_commit, notes,
+             run_group),
         )
         run_id = cur.lastrowid
         for r in summary.results:
@@ -122,6 +131,11 @@ class Database:
             sql += " AND dataset_version = ?"
             args.append(dataset_version)
         return self.conn.execute(sql + " ORDER BY id DESC LIMIT 1", args).fetchone()
+
+    def runs_in_group(self, run_group: str) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            "SELECT * FROM runs WHERE run_group = ? ORDER BY id", (run_group,)
+        ).fetchall()
 
     def results(self, run_id: int) -> list[sqlite3.Row]:
         return self.conn.execute(

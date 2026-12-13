@@ -42,6 +42,7 @@ class RunSummary:
     finished_at: str
     results: list[CaseResult]
     run_id: int | None = None
+    judge: str | None = None  # judge engine, part of what makes two runs comparable
 
     @property
     def n(self) -> int:
@@ -140,4 +141,4 @@ def summary_from_db(db, run_id: int) -> RunSummary:
         cr._stored_passed = bool(r["passed"])  # noqa: SLF001
         results.append(cr)
     return RunSummary(run["model"], run["dataset_version"], run["started_at"],
-                      run["finished_at"], results, run_id=run_id)
+                      run["finished_at"], results, run_id=run_id, judge=run["judge"])

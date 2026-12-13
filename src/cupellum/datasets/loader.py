@@ -39,11 +39,17 @@ class Benchmark:
     path: Path
     cases: list[TestCase]
     sha256: str
+    subset: str = ""  # e.g. "category=json,limit=5"; part of the version
 
     @property
     def version(self) -> str:
-        """Short, human-readable dataset version: name@hash."""
-        return f"{self.name}@{self.sha256[:8]}"
+        """Short, human-readable dataset version: name@hash, plus the filter if any.
+
+        A filtered run is a different dataset: comparing a 5-case run with the
+        full benchmark must never look like an apples-to-apples comparison.
+        """
+        base = f"{self.name}@{self.sha256[:8]}"
+        return f"{base}[{self.subset}]" if self.subset else base
 
     def __len__(self) -> int:
         return len(self.cases)
@@ -53,7 +59,10 @@ class Benchmark:
 
     def filter(self, category: str | None = None, limit: int | None = None) -> Benchmark:
         cases = [c for c in self.cases if category is None or c.category == category]
-        return Benchmark(self.name, self.path, cases[:limit], self.sha256)
+        parts = [p for p in (self.subset,
+                             f"category={category}" if category else "",
+                             f"limit={limit}" if limit is not None else "") if p]
+        return Benchmark(self.name, self.path, cases[:limit], self.sha256, ",".join(parts))
 
 
 def load_benchmark(path: str | Path) -> Benchmark:

@@ -96,20 +96,33 @@ the honest way to see how much of a score is the model and how much is the judge
 | `cupellum run` | evaluate a model on a benchmark, store the run |
 | `cupellum runs` | list stored runs |
 | `cupellum show --run N` | inspect a run case by case |
-| `cupellum compare --baseline A --candidate B` | regression gate, exits 1 when it fails |
+| `cupellum compare --baseline A --candidate B [--alpha 0.05]` | regression gate with 95% intervals and an exact McNemar test; exits 1 when it fails, 2 when the runs are not comparable |
+| `cupellum run --repeats N` | run N times: mean +/- spread, flaky cases, pass@k and pass^k |
+| `cupellum variance --group G` | recompute the repeat statistics of a stored group |
 | `cupellum export --run N --out f.json` | dump a run as JSON (CI artifact) |
 
-Useful flags: `--category`, `--limit`, `--fail-under 0.8`, `--judge`, `--notes`.
+Useful flags: `--category`, `--limit`, `--fail-under 0.8`, `--judge`, `--notes`, `--repeats`.
 
 ## The regression gate
 
-Two independent gates, because an average can hide a broken area:
+**Only compatible runs are compared.** `compare` refuses (exit 2) unless both runs used the same
+dataset version, the same set of case ids and the same judge. The version is the file's content
+hash plus any filter (`smoke_tests@e36242d8[category=correctness,limit=5]`), so a filtered run
+can never pass for the full benchmark. `--allow-mismatch` compares only the shared cases, lists
+what it left out, and fails if a baseline category is missing from the candidate entirely.
+
+Then three gates, because an average can hide a broken area:
 
 1. the overall pass rate must not drop more than `--tolerance` (default 5 points);
-2. no single category may drop more than `--category-tolerance` (default 10 points).
+2. no single category may drop more than `--category-tolerance` (default 10 points);
+3. no baseline category may disappear.
 
-Runs are stored with the dataset's content hash (`smoke_tests@2950f477`), so you always know
-whether two runs were measured on the same benchmark.
+Every report shows the statistics needed to read it: a 95% Wilson interval per pass rate, the
+cases that broke and got fixed, the exact McNemar p-value on those paired cases, and a paired
+bootstrap interval for the delta. With `--alpha 0.05`, a drop (overall or per category) must
+also be statistically significant to fail the gate. That matters: on 2026-12-13 the same model
+compared with itself failed the plain category gate, from one flaky case
+([evaluation notes](docs/evaluation-notes.md)).
 
 ## Layout
 
@@ -160,15 +173,15 @@ model unchanged. At 27 cases, you are mostly testing your own checks — the ful
 |---|---|---|
 | 1 | multi-model test runner | done — Claude + Mistral + Ollama + fake |
 | 2 | DeepEval + pytest suite | judge runs on Claude, needs calibration |
-| 3 | 50–100 case benchmark | 27 cases shipped, grow it |
+| 3 | 50–100 case benchmark | 27 cases shipped, grow it (500+ needed, see below) |
 | 4 | evaluation engine + CLI | done |
 | 5 | Streamlit dashboard | done |
 | 6 | regression + CI/CD | gate + workflow done |
-| 7 | judge calibration, uncertainty | open — see `docs/evaluation-notes.md` |
+| 7 | judge calibration, uncertainty | uncertainty done (intervals, McNemar, repeats); calibration open |
 | 8 | publish + write-up | open |
 
-Next concrete step: grow the benchmark to ~60 cases with questions a strong model actually
-gets wrong.
+Next concrete step: a benchmark large enough to rank models. At an 85% pass rate the 95% interval
+is 27 points wide with 27 cases, 14 with 100, 6 with 500 and 4 with 1,000.
 
 ## License
 

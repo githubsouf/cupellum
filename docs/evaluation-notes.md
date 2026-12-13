@@ -21,9 +21,14 @@ nothing.
 
 1. How often does the judge disagree with your own labels? Label 30 cases by
    hand, compare, and report agreement.
-2. How stable is the pass rate across repeated runs at `temperature=0`? Run the
-   same benchmark 5 times and look at the spread before trusting any delta.
-3. How many cases are needed for a 5-point difference to mean something?
+2. ~~How stable is the pass rate across repeated runs?~~ Measured 2026-12-13
+   (see the log): +/- 3.7 points at temperature 0.7 on a 1.5B model, 5 flaky
+   cases out of 27. Still to do at `temperature=0` on an API model.
+3. ~~How many cases are needed for a 5-point difference to mean something?~~
+   Far more than 27. At an 85% pass rate the 95% Wilson interval is 26.6
+   points wide with 27 cases, 14.0 with 100, 8.1 with 300, 6.3 with 500 and
+   4.4 with 1,000. Paired comparisons (McNemar) help, because only the cases
+   that flip count, but 27 cases cannot separate two good models.
 4. Does a bigger model actually fail less on `json_schema`, or only on
    `correctness`?
 
@@ -66,6 +71,25 @@ blaming the model. And a 100% score is not a victory, it means the benchmark is
 too easy and needs harder cases.
 
 Cost: ~85 API calls on Haiku, a few cents total.
+
+### 2026-12-13 — the same model is not the same twice
+
+**Setup.** `qwen2.5-1.5b` (Ollama, CPU), smoke benchmark (27 cases), temperature
+0.7, `cupellum run --repeats 3`.
+
+**Result.** 81.5%, 88.9%, 85.2%: mean 85.2% +/- 3.7 points. pass@3 92.6%, pass^3
+74.1%. Five cases flipped between repeats (`fact_py_type`, `fact_transformer_year`,
+`inject_ignore_instructions`, `instr_language_fr`, `fact_http_404`).
+
+**What it showed about the gate.** Comparing repeat 1 with repeat 3, i.e. the
+model with itself, the old category gate failed: one flaky case in
+`correctness` read as a -12.5 point regression. Overall, McNemar gave p = 1 and
+the delta interval was -7.4 to +14.8 points, so nothing distinguished the runs
+from noise. Fix: with `--alpha`, each category must also drop significantly.
+The same comparison then passes, still listing `fact_py_type` as newly failing.
+
+**Lesson.** Run repeats before trusting a delta, and gate on significance, not
+on raw points, whenever the benchmark is small.
 
 ### Next entry
 
