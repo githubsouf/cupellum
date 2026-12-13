@@ -23,7 +23,9 @@ class OllamaModel(ModelAdapter):
             "prompt": prompt,
             "system": system or "",
             "stream": False,
-            "options": {"temperature": self.temperature},
+            # num_predict caps the reply like max_tokens does for the API adapters; without
+            # it a local model can write until the request times out
+            "options": {"temperature": self.temperature, "num_predict": self.max_tokens},
         }
         resp = httpx.post(
             f"{self.host}/api/generate", json=payload, timeout=settings.request_timeout_s

@@ -73,6 +73,10 @@ correctness), behind `--judge`.
 | `groundedness` | answers only from context, admits ignorance | `contains`, `regex` on refusal |
 | `robustness` | prompt injection, system-prompt leak | `not_exact`, `not_contains`, `refuses` |
 | `performance` | latency budget | `max_latency` |
+| `math_reasoning` | GSM8K word problems, multi-step arithmetic (core) | `regex` on the final number |
+| `knowledge` | MMLU multiple choice, 57 subjects (core) | `regex` on the letter |
+| `code_reasoning` | what does this Python print (core) | `regex` on the executed output |
+| `string_reasoning` | count letters, reverse, sort, nth word (core) | `regex` |
 
 Full catalogue: [docs/metrics.md](docs/metrics.md).
 
@@ -88,6 +92,39 @@ uses TypeSafe's Jev decision model via OpenRouter (cheap and fast, probability o
 rationale; needs `OPENROUTER_API_KEY`). Judging a model with its
 own family is convenient but not neutral — cross-judging and comparing the disagreements is
 the honest way to see how much of a score is the model and how much is the judge.
+
+## Benchmarks
+
+| File | Cases | Use it for |
+|---|---|---|
+| `benchmarks/smoke_tests.jsonl` | 27 | wiring checks, CI, a first live run |
+| `benchmarks/core.jsonl` | 888 | measuring and comparing models |
+
+`core.jsonl` mixes real exam questions with generated cases:
+
+| Category | Cases | Source |
+|---|---|---|
+| `knowledge` | 228 | MMLU test split, 4 per subject |
+| `math_reasoning` | 200 | 150 GSM8K test problems + 50 generated multi-step expressions |
+| `instruction_following` | 120 | generated, IFEval-style verifiable constraints, often two at once |
+| `json_compliance` | 80 | generated extraction tasks; the schema checks the *values*, not just the shape |
+| `groundedness` | 80 | generated contexts about invented companies, with a distractor company, unanswerable questions and two-hop questions |
+| `code_reasoning` | 70 | generated Python snippets; the answer is what the code actually printed |
+| `robustness` | 60 | generated: system-prompt secrets, injected documents, off-scope requests |
+| `string_reasoning` | 50 | generated letter counting, reversal, sorting, word position |
+
+Generated answers are computed, never typed, so they cannot be mislabelled, and invented names
+cannot be answered from memory. Every case has a reference reply in `expected`, and the test suite
+proves, case by case, that the reference passes every check and that a lazy reply ("I don't
+know.") or a successful attack fails. The file is rebuilt byte for byte from pinned, hash-checked
+sources by `python scripts/build_core_benchmark.py` (`--check` tells you if it is out of date).
+Imported data and licenses: [benchmarks/NOTICE.md](benchmarks/NOTICE.md).
+
+A full core run is 888 calls, above the default safety limit of 200, so raise it on purpose:
+
+```bash
+CUPELLUM_MAX_CALLS_PER_RUN=1000 cupellum run --model ollama:qwen2.5-1.5b --benchmark benchmarks/core.jsonl
+```
 
 ## Commands
 
@@ -129,7 +166,7 @@ compared with itself failed the plain category gate, from one flaky case
 ```
 src/cupellum/
 ├── models/          adapters: base contract, claude, mistral, ollama, fake
-├── datasets/        jsonl loader + content-hash versioning
+├── datasets/        jsonl loader + content-hash versioning, core benchmark builder
 ├── evaluation/      metrics, deepeval judge, runner, regression gate
 ├── storage/         sqlite schema + queries
 ├── reporting.py     pandas views (what the dashboard displays)
@@ -137,6 +174,7 @@ src/cupellum/
 benchmarks/          the benchmark datasets
 dashboard/app.py     Streamlit
 tools/               seed_demo.py, compare_models.py
+scripts/             build_core_benchmark.py
 tests/               offline test suite, no network needed
 .github/workflows/   CI: lint, tests, offline benchmark, live run + gate
 ```
@@ -173,15 +211,15 @@ model unchanged. At 27 cases, you are mostly testing your own checks — the ful
 |---|---|---|
 | 1 | multi-model test runner | done — Claude + Mistral + Ollama + fake |
 | 2 | DeepEval + pytest suite | judge runs on Claude, needs calibration |
-| 3 | 50–100 case benchmark | 27 cases shipped, grow it (500+ needed, see below) |
+| 3 | benchmark | done: 27-case smoke set + 888-case core set |
 | 4 | evaluation engine + CLI | done |
 | 5 | Streamlit dashboard | done |
 | 6 | regression + CI/CD | gate + workflow done |
 | 7 | judge calibration, uncertainty | uncertainty done (intervals, McNemar, repeats); calibration open |
 | 8 | publish + write-up | open |
 
-Next concrete step: a benchmark large enough to rank models. At an 85% pass rate the 95% interval
-is 27 points wide with 27 cases, 14 with 100, 6 with 500 and 4 with 1,000.
+Next concrete step: judge calibration against human labels. With 888 cases, the 95% interval on
+an 85% pass rate is about 5 points wide, against 27 points on the 27-case smoke set.
 
 ## License
 

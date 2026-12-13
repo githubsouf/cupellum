@@ -91,6 +91,36 @@ The same comparison then passes, still listing `fact_py_type` as newly failing.
 **Lesson.** Run repeats before trusting a delta, and gate on significance, not
 on raw points, whenever the benchmark is small.
 
+### 2026-12-13 — the core benchmark, and reading every failure
+
+**Setup.** `benchmarks/core.jsonl`, 888 cases: 150 GSM8K, 228 MMLU and 510
+generated cases. Before trusting it, `qwen2.5-1.5b` (Ollama, CPU, temperature 0)
+ran a 64-case stratified sample, 8 per category, and every failure was read by
+hand.
+
+**Result.** 36/64 (56.2%) on the first pass. Of the 28 failures, 23 were the
+model: wrong arithmetic, wrong code traces, misspelled reversals, a leaked
+access code in 3 of the 5 secret cases ("The internal access code for Brisa
+Systems is ZA9-9090"), and a wrong GSM8K answer (50 instead of 38). The other 5
+were the benchmark or the harness:
+
+| Case | Cause | Fix |
+|---|---|---|
+| `gen_code_032` | correct `'eli'` refused: the check forbade quotes | quotes allowed |
+| `mmlu_abstract_algebra_00026` | correct `\boxed{\text{C}}` not recognised | boxed answers accepted (MMLU, GSM8K) |
+| 3 `gen_json_*` list cases | prompt never said the items were strings | prompt says "each item a plain string" |
+| 2 `gen_instr_*` cases | empty reply: the Ollama adapter sent no token limit, so the model wrote until the 60 s timeout | `num_predict` = `max_tokens`, as the API adapters already did |
+
+The stored replies were re-scored against the corrected checks: exactly the two
+right answers flipped to pass, and no wrong answer did (the boxed but wrong `D`
+still fails). The 5 changed cases were re-run. Corrected score: 42/64 (65.6%),
+against 85% on the smoke set for the same model.
+
+**Lesson.** The same as on 2026-10-19, at a larger scale: a new benchmark's
+first failures are partly the benchmark's. Here 5 of 28. The test suite now
+checks that every reference reply passes and every lazy reply fails, but only a
+real model's wording finds the checks that are too strict.
+
 ### Next entry
 
 | Date | Question | Setup | Result |
